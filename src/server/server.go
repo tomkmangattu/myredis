@@ -8,10 +8,10 @@ import (
 	"net"
 	"os"
 	"os/signal"
-	"strings"
 	"sync"
 	"syscall"
 
+	"github.com/tomkmangattu/myredis/src/command"
 	"github.com/tomkmangattu/myredis/src/resp"
 )
 
@@ -22,12 +22,14 @@ type Server struct {
 	listener   net.Listener
 	quit       chan struct{}
 	wg         sync.WaitGroup
+	router     *command.Router
 }
 
 func New(addr string) *Server {
 	return &Server{
 		listenAddr: addr,
 		quit:       make(chan struct{}),
+		router:     command.NewRouter(),
 	}
 }
 
@@ -94,35 +96,7 @@ func (s *Server) handleConnection(conn net.Conn) {
 			break
 		}
 
-		if value.Type != resp.Array || len(value.Array) == 0 {
-			respWriter.Write(resp.ErrorVal("ERR invalid command format"))
-			respWriter.Flush()
-			continue
-		}
-
-		cmd := strings.ToUpper(value.Array[0].Str)
-		args := value.Array[1:]
-
-		var response resp.Value
-		switch cmd {
-		case "PING":
-			if len(args) > 0 {
-				response = resp.BulkStringVal(args[0].Str)
-			} else {
-				response = resp.StringVal("PONG")
-			}
-		case "ECHO":
-			if len(args) != 1 {
-				response = resp.ErrorVal("ERR wrong number of arguments for 'echo' command")
-			} else {
-				response = resp.BulkStringVal(args[0].Str)
-			}
-		case "COMMAND":
-			// Stub — redis-cli sends COMMAND DOCS on connect.
-			response = resp.ArrayVal([]resp.Value{})
-		default:
-			response = resp.ErrorVal(fmt.Sprintf("ERR unknown command '%s'", cmd))
-		}
+		response := s.router.Execute(value)
 
 		if err := respWriter.Write(response); err != nil {
 			log.Printf("write error to %s: %v", addr, err)
