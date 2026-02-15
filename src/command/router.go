@@ -5,19 +5,24 @@ import (
 	"strings"
 
 	"github.com/tomkmangattu/myredis/src/resp"
+	"github.com/tomkmangattu/myredis/src/store"
 )
 
 type HandlerFunc func(args []resp.Value) resp.Value
 
 type Router struct {
 	handlers map[string]HandlerFunc
+	store    *store.Store
 }
 
 func NewRouter() *Router {
 	r := &Router{
 		handlers: make(map[string]HandlerFunc),
+		store:    store.New(),
 	}
 	r.registerServerCommands()
+	r.registerStringCommands()
+	// r.registerKeyCommands()
 	return r
 }
 
