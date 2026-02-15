@@ -4,13 +4,12 @@ A minimal Redis server built from scratch in Go — for learning how Redis works
 
 ## Supported Commands
 
-`PING` · `ECHO` · `SET` (with `EX` `PX` `NX` `XX`) · `GET` · `INFO` · `DBSIZE` · `FLUSHDB` · `COMMAND`
+`PING` · `ECHO` · `SET` · `GET` · `INFO` · `DBSIZE` · `FLUSHDB` · `COMMAND`
 
 ## Quick Start
 
 ```bash
 go run main.go              # starts on :6378
-go run main.go -addr :6379  # custom port
 ```
 
 ```bash
@@ -19,8 +18,6 @@ redis-cli -p 6378
 OK
 127.0.0.1:6378> GET name
 "Tom"
-127.0.0.1:6378> SET session abc EX 10
-OK
 ```
 
 ## How It Works
