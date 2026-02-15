@@ -8,8 +8,11 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
+
+	"github.com/tomkmangattu/myredis/src/resp"
 )
 
 // quit is a channel used to signal the server to shut down gracefully.
@@ -79,8 +82,11 @@ func (s *Server) handleConnection(conn net.Conn) {
 	reader := bufio.NewReader(conn)
 	writer := bufio.NewWriter(conn)
 
+	parser := resp.NewParser(reader)
+	respWriter := resp.NewWriter(writer)
+
 	for {
-		line, err := reader.ReadString('\n')
+		value, err := parser.Read()
 		if err != nil {
 			if err != io.EOF {
 				log.Printf("read error from %s: %v", addr, err)
@@ -88,17 +94,41 @@ func (s *Server) handleConnection(conn net.Conn) {
 			break
 		}
 
-		response := "+OK\r\n"
-		if len(line) >= 4 && (line[:4] == "PING" || line[:4] == "ping") {
-			response = "+PONG\r\n"
+		if value.Type != resp.Array || len(value.Array) == 0 {
+			respWriter.Write(resp.ErrorVal("ERR invalid command format"))
+			respWriter.Flush()
+			continue
 		}
 
-		if _, err := writer.WriteString(response); err != nil {
+		cmd := strings.ToUpper(value.Array[0].Str)
+		args := value.Array[1:]
+
+		var response resp.Value
+		switch cmd {
+		case "PING":
+			if len(args) > 0 {
+				response = resp.BulkStringVal(args[0].Str)
+			} else {
+				response = resp.StringVal("PONG")
+			}
+		case "ECHO":
+			if len(args) != 1 {
+				response = resp.ErrorVal("ERR wrong number of arguments for 'echo' command")
+			} else {
+				response = resp.BulkStringVal(args[0].Str)
+			}
+		case "COMMAND":
+			// Stub — redis-cli sends COMMAND DOCS on connect.
+			response = resp.ArrayVal([]resp.Value{})
+		default:
+			response = resp.ErrorVal(fmt.Sprintf("ERR unknown command '%s'", cmd))
+		}
+
+		if err := respWriter.Write(response); err != nil {
 			log.Printf("write error to %s: %v", addr, err)
 			break
 		}
-
-		if err := writer.Flush(); err != nil {
+		if err := respWriter.Flush(); err != nil {
 			log.Printf("flush error to %s: %v", addr, err)
 			break
 		}
